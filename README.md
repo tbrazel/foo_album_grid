@@ -5,6 +5,10 @@ It shows every album in your Media Library as a cover tile with its title and ar
 
 - Tiles resize to fill the row as the panel gets wider or narrower.
 - Type in the search field to filter by album, artist or year.
+- Click a tile to open its track list in a panel under that row, like iTunes. Click it
+  again, press Esc, or use the close button to hide it. Space opens or closes the
+  selected album.
+- Double-click a track in the panel to play the album from that track.
 - Double-click a tile, or select it and press Return, to play that album.
 - Right-click a tile for **Play**, **Add to Current Playlist** and **Send to New Playlist**.
 - The grid updates when your Media Library changes.

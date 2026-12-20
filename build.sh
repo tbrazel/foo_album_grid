@@ -10,7 +10,7 @@
 set -euo pipefail
 
 NAME="foo_album_grid"
-VERSION="0.1.3"
+VERSION="0.2.0"
 SDK_TAG="SDK-2026-12-03-v2"
 SDK_REPO="https://github.com/reupen/foobar2000-sdk-unmodified.git"
 # Current Xcode refuses deployment targets below macOS 12, so build everything for 12.0.
