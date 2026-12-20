@@ -59,9 +59,9 @@ Write these after `album-grid` in the layout, for example `album-grid size=200`.
 | Option | Default | What it does |
 | --- | --- | --- |
 | `size` | `160` | Smallest tile width, in points (80–400). |
-| `playlist` | `"Album Grid"` | Playlist that gets replaced when you play an album. |
+| `playlist` | `"Album Grid"` | Playlist that gets replaced when you play an album. The grid keeps it at the top of the playlist list. |
 | `sort` | `"%album artist%\|%date%\|%album%\|%discnumber%\|%tracknumber%\|%path_sort%"` | Order of albums, and of tracks within an album. |
-| `group` | `"$lower(%album artist%)\|$lower($if2(%album%,%directoryname%))"` | Which tracks count as one album. |
+| `group` | `"$lower(%album artist%)\|$lower($if2(%album%,$directory(%path%)))"` | Which tracks count as one album. |
 
 `sort` and `group` use foobar2000 title formatting. To order albums by title instead
 of by artist, use `sort="%album%|%discnumber%|%tracknumber%"`.

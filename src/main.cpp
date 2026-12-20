@@ -2,7 +2,7 @@
 
 DECLARE_COMPONENT_VERSION(
     "Album Grid",
-    "0.1.1",
+    "0.1.3",
     "Browse the Media Library as a grid of album covers.\n"
     "Add the \"album-grid\" element to your layout (View > Layout > Edit Layout).\n"
     "Double-click an album to play it."

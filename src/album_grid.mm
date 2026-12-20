@@ -12,14 +12,15 @@
 #import <QuartzCore/QuartzCore.h>
 
 #include <memory>
+#include <vector>
 
 namespace {
 // Default title formatting. %album artist% falls back to %artist% automatically.
 const char* const kDefaultSort =
     "%album artist%|%date%|%album%|%discnumber%|%tracknumber%|%path_sort%";
 const char* const kDefaultGroup =
-    "$lower(%album artist%)|$lower($if2(%album%,%directoryname%))";
-const char* const kTitleFormat = "$if2(%album%,%directoryname%)";
+    "$lower(%album artist%)|$lower($if2(%album%,$directory(%path%)))";
+const char* const kTitleFormat = "$if2(%album%,$directory(%path%))";
 const char* const kArtistFormat = "%album artist%";
 const char* const kYearFormat = "$year(%date%)";
 
@@ -132,7 +133,17 @@ NSImage* makeThumbnail(const void* data, size_t size, CGFloat maxPixels, NSUInte
 @interface FooAlbumGridTileView : NSView
 @end
 @implementation FooAlbumGridTileView
-- (NSView*)hitTest:(NSPoint)point { return nil; }  // let the collection view handle clicks
+// Take clicks for the whole tile (cover and labels) so the collection view sees which item was hit.
+- (NSView*)hitTest:(NSPoint)point {
+    return [super hitTest:point] ? self : nil;
+}
+// Right-clicks go to the collection view's menu.
+- (NSMenu*)menuForEvent:(NSEvent*)event {
+    for (NSView* v = self.superview; v; v = v.superview) {
+        if ([v isKindOfClass:[NSCollectionView class]]) return [v menuForEvent:event];
+    }
+    return nil;
+}
 @end
 
 @interface FooAlbumGridItem : NSCollectionViewItem
@@ -211,18 +222,6 @@ NSImage* makeThumbnail(const void* data, size_t size, CGFloat maxPixels, NSUInte
 - (NSIndexPath*)indexPathForEvent:(NSEvent*)event {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     return [self indexPathForItemAtPoint:p];
-}
-- (void)mouseDown:(NSEvent*)event {
-    // Handle the double-click before NSCollectionView's own click tracking, which can swallow it.
-    if (event.clickCount == 2) {
-        NSIndexPath* ip = [self indexPathForEvent:event];
-        if (ip) {
-            self.selectionIndexPaths = [NSSet setWithObject:ip];
-            [_actions albumGridActivateIndex:ip.item];
-            return;
-        }
-    }
-    [super mouseDown:event];
 }
 - (void)keyDown:(NSEvent*)event {
     // Return or keypad Enter plays the selected album
@@ -378,6 +377,13 @@ private:
     _collection.allowsMultipleSelection = NO;
     _collection.backgroundColors = @[ [NSColor controlBackgroundColor] ];
     [_collection registerClass:[FooAlbumGridItem class] forItemWithIdentifier:kItemIdentifier];
+
+    // Double-click plays an album. delaysPrimaryMouseButtonEvents=NO keeps normal clicks and selection working.
+    NSClickGestureRecognizer* doubleClick = [[NSClickGestureRecognizer alloc] initWithTarget:self
+                                                                                      action:@selector(collectionDoubleClicked:)];
+    doubleClick.numberOfClicksRequired = 2;
+    doubleClick.delaysPrimaryMouseButtonEvents = NO;
+    [_collection addGestureRecognizer:doubleClick];
 
     _scroll = [NSScrollView new];
     _scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -685,6 +691,14 @@ private:
     return _shownAlbums[index];
 }
 
+- (void)collectionDoubleClicked:(NSClickGestureRecognizer*)gesture {
+    if (gesture.state != NSGestureRecognizerStateEnded) return;
+    NSIndexPath* ip = [_collection indexPathForItemAtPoint:[gesture locationInView:_collection]];
+    if (!ip) return;
+    _collection.selectionIndexPaths = [NSSet setWithObject:ip];
+    [self albumGridActivateIndex:ip.item];
+}
+
 - (void)albumGridActivateIndex:(NSInteger)index {
     FooAlbumGridAlbum* album = [self albumAtIndex:index];
     if (album) [self playAlbum:album];
@@ -693,7 +707,7 @@ private:
 - (void)playAlbum:(FooAlbumGridAlbum*)album {
     if (album->_tracks.get_count() == 0) return;
     auto pm = playlist_manager::get();
-    const size_t idx = pm->find_or_create_playlist(_playlistName.UTF8String);
+    const size_t idx = [self playlistAtTop:pm];
     if (idx == SIZE_MAX) return;
     pm->playlist_clear(idx);
     pm->playlist_add_items(idx, album->_tracks, bit_array_false());
@@ -703,6 +717,24 @@ private:
     pm->playlist_execute_default_action(idx, 0);
     FB2K_console_formatter() << "Album Grid: playing \"" << album.title.UTF8String << "\" ("
                              << album->_tracks.get_count() << " tracks)";
+}
+
+// Finds the grid's playlist (creating it if needed) and keeps it first in the playlist list.
+- (size_t)playlistAtTop:(playlist_manager::ptr)pm {
+    const char* name = _playlistName.UTF8String;
+    size_t idx = pm->find_playlist(name);
+    if (idx == SIZE_MAX) return pm->create_playlist(name, strlen(name), 0);
+    if (idx != 0) {
+        // reorder() takes, for each new position, the old index of the playlist that goes there.
+        const size_t count = pm->get_playlist_count();
+        std::vector<size_t> order;
+        order.reserve(count);
+        order.push_back(idx);
+        for (size_t i = 0; i < count; ++i)
+            if (i != idx) order.push_back(i);
+        if (pm->reorder(order.data(), count)) idx = 0;
+    }
+    return idx;
 }
 
 - (NSMenu*)albumGridMenuForIndex:(NSInteger)index {
